@@ -6,10 +6,15 @@
 Resolution order (later wins):
   1. Built-in defaults (from argparse)
   2. User config: $XDG_CONFIG_HOME, Windows %APPDATA%, or ~/.config
-  3. ./coverart.toml                     (working directory)
+  3. ./coverart.toml                     (working directory, no output paths)
   4. --config PATH (explicit)
   5. Environment variables  (e.g. LASTFM_API_KEY)
   6. Command-line flags
+
+A ``coverart.toml`` in the working directory can arrive with an untrusted
+download, so its ``missing_csv`` and ``report_html`` paths are ignored with a
+warning; its other keys still apply. Output paths come only from the user
+config, ``--config`` or the command line.
 
 Example file (all keys optional):
 
@@ -69,6 +74,7 @@ BOOL_KEYS = ALLOWED_KEYS - {
 INT_KEYS = frozenset({"min_bytes", "workers"})
 PATH_KEYS = frozenset({"missing_csv", "report_html"})
 STRING_KEYS = frozenset({"lastfm_key", "user_agent"})
+WORKING_DIRECTORY_CONFIG = "coverart.toml"
 
 
 def default_config_paths() -> list[Path]:
@@ -89,8 +95,13 @@ def default_config_paths() -> list[Path]:
     else:
         config_root = Path.home() / ".config"
     paths.append(config_root / "coverart-cli" / "config.toml")
-    paths.append(Path.cwd() / "coverart.toml")
+    paths.append(working_directory_config_path())
     return paths
+
+
+def working_directory_config_path() -> Path:
+    """Return the implicit config path in the current working directory."""
+    return Path.cwd() / WORKING_DIRECTORY_CONFIG
 
 
 def load_config(explicit_path: Path | None = None) -> dict:
@@ -100,11 +111,16 @@ def load_config(explicit_path: Path | None = None) -> dict:
     with a warning so a typo doesn't silently change behaviour.
     """
     paths = default_config_paths()
+    implicit_count = len(paths)
     if explicit_path is not None:
         paths.append(explicit_path)
+    working_directory_config = working_directory_config_path()
 
     merged: dict = {}
-    for p in paths:
+    for index, p in enumerate(paths):
+        # Only the implicit lookup is restricted; naming the same file with
+        # --config is an explicit operator choice and keeps every key.
+        untrusted = index < implicit_count and p == working_directory_config
         if not p.is_file():
             continue
         try:
@@ -126,6 +142,14 @@ def load_config(explicit_path: Path | None = None) -> dict:
                     log.warning("ignoring invalid integer config key %r in %s", key, p)
                     continue
             if key in PATH_KEYS:
+                if untrusted:
+                    log.warning(
+                        "ignoring output path config key %r in working-directory %s; "
+                        "use --config or the user config for output paths",
+                        key,
+                        p,
+                    )
+                    continue
                 if not isinstance(value, str):
                     log.warning("ignoring non-string path config key %r in %s", key, p)
                     continue

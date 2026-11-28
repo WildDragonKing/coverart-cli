@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import errno
+import io
 import logging
 import os
 import threading
@@ -32,6 +33,7 @@ from coverart_cli.tagging import (
     read_album_meta,
     read_cover_file,
     supports_secure_library_traversal,
+    supports_secure_sidecar_writes,
     validate_cover_bytes,
     write_sidecar,
 )
@@ -628,9 +630,22 @@ def _write_missing_csv(path: Path, misses: list[tuple[Path, str]]) -> None:
         first = text.lstrip(" \t\r\n\v\f")[:1]
         return f"'{text}" if first in {"=", "+", "-", "@"} else text
 
+    buffer = io.StringIO(newline="")
+    w = csv.writer(buffer)
+    w.writerow(["album_path", "reason"])
+    for album, reason in misses:
+        w.writerow([safe_cell(album), safe_cell(reason)])
+
+    # Same commit protocol as the cover sidecar: stage a private O_EXCL file in
+    # the destination directory and rename it over the final name, so a symlink
+    # or hard link at the destination is replaced instead of written through.
+    # The operator chooses the parent directory, so components above the final
+    # name may be symlinks (for example /tmp on macOS).
+    if not supports_secure_sidecar_writes():
+        raise OSError("secure directory-relative CSV writes are unsupported on this platform")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(["album_path", "reason"])
-        for album, reason in misses:
-            w.writerow([safe_cell(album), safe_cell(reason)])
+    dir_fd = fs.open(path.parent, os.O_RDONLY | fs.DIRECTORY)
+    try:
+        fs.write_atomic(dir_fd, path.name, buffer.getvalue().encode("utf-8"))
+    finally:
+        fs.close(dir_fd)

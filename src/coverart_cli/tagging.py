@@ -829,39 +829,17 @@ def write_sidecar(
     if supports_secure_sidecar_writes():
         dir_flags = os.O_RDONLY | fs.DIRECTORY | fs.NOFOLLOW
         dir_fd = fs.dup(directory_fd) if directory_fd is not None else fs.open(album_dir, dir_flags)
-        temp_name = f".coverart-{secrets.token_hex(12)}"
-        staging_fd = -1
+
+        def check_path() -> None:
+            if path_guard is not None and not path_guard():
+                raise OSError("album path left the library")
+
         try:
             info = fs.fstat(dir_fd)
             if (info.st_dev, info.st_ino) != expected_dir_identity:
                 raise OSError("album directory identity changed")
-            fs.reject_encrypted_destination(dest.name, dir_fd=dir_fd)
-            temp_fd = fs.open(
-                temp_name,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                0o600,
-                dir_fd=dir_fd,
-            )
-            with os.fdopen(temp_fd, "wb") as handle:
-                handle.write(cover.data)
-                if fs.WINDOWS:
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                    staging_fd = fs.dup(handle.fileno())
-            if path_guard is not None and not path_guard():
-                raise OSError("album path left the library")
-            fs.replace(
-                temp_name,
-                dest.name,
-                src_dir_fd=dir_fd,
-                dst_dir_fd=dir_fd,
-                source_fd=staging_fd if fs.WINDOWS else None,
-            )
+            fs.write_atomic(dir_fd, dest.name, cover.data, before_commit=check_path)
         finally:
-            if staging_fd >= 0:
-                fs.close(staging_fd)
-            with suppress(FileNotFoundError):
-                fs.unlink(temp_name, dir_fd=dir_fd)
             fs.close(dir_fd)
         return dest
 

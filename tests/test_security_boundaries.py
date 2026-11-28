@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import errno
 import io
 import json
+import os
 import runpy
 import sys
 import urllib.error
@@ -32,7 +34,11 @@ from coverart_cli.providers.base import (
 )
 
 from .image_fixtures import VALID_JPEG, VALID_PNG  # pyrefly: ignore [missing-import]
-from .test_integration import FakeProvider, _make_album  # pyrefly: ignore [missing-import]
+from .test_integration import (  # pyrefly: ignore [missing-import]
+    FakeProvider,
+    NeverFindProvider,
+    _make_album,
+)
 from .test_providers import DummyProvider, FakeResponse  # pyrefly: ignore [missing-import]
 
 
@@ -181,6 +187,103 @@ def test_config_rejects_non_string_sensitive_and_output_values(tmp_path, monkeyp
     path = tmp_path / "config.toml"
     path.write_text(f"{key} = 123\n", encoding="utf-8")
     assert config.load_config(path) == {}
+
+
+def test_working_directory_config_cannot_redirect_outputs_onto_other_files(
+    tmp_path, monkeypatch, caplog
+):
+    """A coverart.toml shipped inside a downloaded library must not pick write targets."""
+    library = tmp_path / "downloaded-library"
+    _make_album(library, "Some Band", "Some Album", tracks=1)
+    victims = tmp_path / "home"
+    victims.mkdir()
+    csv_victim = victims / "important.txt"
+    html_victim = victims / "notes.txt"
+    csv_victim.write_text("KEEP CSV", encoding="utf-8")
+    html_victim.write_text("KEEP HTML", encoding="utf-8")
+    (library / "coverart.toml").write_text(
+        f"missing_csv = {json.dumps(str(csv_victim))}\n"
+        f"report_html = {json.dumps(str(html_victim))}\n"
+        "no_sidecar = true\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config-home"))
+    monkeypatch.chdir(library)
+    monkeypatch.setattr(cli, "supports_secure_sidecar_writes", lambda: True)
+    monkeypatch.setattr(cli, "supports_secure_library_traversal", lambda: True)
+    captured = []
+
+    def offline_run(opts):
+        captured.append(opts)
+        return core.run(dataclasses.replace(opts, providers=[NeverFindProvider()]))
+
+    monkeypatch.setattr(cli, "run", offline_run)
+
+    cli.main(["."])
+
+    assert csv_victim.read_text(encoding="utf-8") == "KEEP CSV"
+    assert html_victim.read_text(encoding="utf-8") == "KEEP HTML"
+    # Plain switches from the same file keep working.
+    assert captured and captured[0].do_sidecar is False
+    assert captured[0].missing_csv is None
+    assert "ignoring output path config key 'missing_csv'" in caplog.text
+    assert "ignoring output path config key 'report_html'" in caplog.text
+
+
+def test_missing_csv_replaces_destination_symlink_instead_of_following_it(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("KEEP", encoding="utf-8")
+    output = tmp_path / "out" / "missing.csv"
+    output.parent.mkdir()
+    try:
+        output.symlink_to(victim)
+    except OSError as error:  # Windows without symlink privilege
+        pytest.skip(f"symlinks unavailable: {error}")
+
+    core._write_missing_csv(output, [(tmp_path / "album", "no cover")])
+
+    assert victim.read_text(encoding="utf-8") == "KEEP"
+    assert not output.is_symlink()
+    assert output.read_text(encoding="utf-8").splitlines()[0] == "album_path,reason"
+    assert not list(output.parent.glob(".coverart-*"))
+
+
+def test_missing_csv_replaces_hard_link_without_changing_other_name(tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("KEEP", encoding="utf-8")
+    output = tmp_path / "missing.csv"
+    try:
+        os.link(victim, output)
+    except OSError as error:
+        pytest.skip(f"hard links unavailable: {error}")
+
+    core._write_missing_csv(output, [])
+
+    assert victim.read_text(encoding="utf-8") == "KEEP"
+    assert output.read_text(encoding="utf-8") == "album_path,reason\n"
+
+
+def test_missing_csv_commit_failure_preserves_previous_list_and_cleans_staging(
+    tmp_path, monkeypatch
+):
+    output = tmp_path / "missing.csv"
+    output.write_text("previous list", encoding="utf-8")
+
+    def failure(*a, **k):
+        raise OSError(errno.ENOSPC, "injected commit failure")
+
+    monkeypatch.setattr(core.fs, "replace", failure)
+    with pytest.raises(OSError):
+        core._write_missing_csv(output, [(tmp_path / "album", "no cover")])
+    assert output.read_text(encoding="utf-8") == "previous list"
+    assert not list(tmp_path.glob(".coverart-*"))
+
+
+def test_missing_csv_requires_secure_directory_writes(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "supports_secure_sidecar_writes", lambda: False)
+    with pytest.raises(OSError, match="unsupported"):
+        core._write_missing_csv(tmp_path / "missing.csv", [])
+    assert not (tmp_path / "missing.csv").exists()
 
 
 @pytest.mark.parametrize("workers", [1, 2])

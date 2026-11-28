@@ -92,3 +92,31 @@ def test_windows_config_uses_roaming_appdata(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("XDG_CONFIG_HOME")
     monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
     assert default_config_paths()[0] == tmp_path / "roaming/coverart-cli/config.toml"
+
+
+def test_working_directory_config_ignores_output_paths_but_keeps_switches(
+    tmp_path: Path, caplog
+) -> None:
+    (tmp_path / "coverart.toml").write_text(
+        'missing_csv = "missing.csv"\nreport_html = "report.html"\nno_embed = true\nworkers = 2\n'
+    )
+
+    assert load_config() == {"no_embed": True, "workers": 2}
+    assert "working-directory" in caplog.text
+
+
+def test_explicit_config_may_set_output_paths_even_in_working_directory(tmp_path: Path) -> None:
+    (tmp_path / "coverart.toml").write_text('missing_csv = "missing.csv"\nno_embed = true\n')
+
+    assert load_config(tmp_path / "coverart.toml") == {
+        "missing_csv": Path("missing.csv"),
+        "no_embed": True,
+    }
+
+
+def test_user_config_may_set_output_paths(tmp_path: Path) -> None:
+    user_config = tmp_path / "config" / "coverart-cli" / "config.toml"
+    user_config.parent.mkdir(parents=True)
+    user_config.write_text('report_html = "report.html"\n')
+
+    assert load_config() == {"report_html": Path("report.html")}
