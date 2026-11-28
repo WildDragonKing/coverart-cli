@@ -201,6 +201,11 @@ Keys match CLI option names with underscores: `no_embed`, `min_bytes`,
 `report_html`, and so on. Unknown keys and invalid values are ignored with a
 warning. Keep API keys out of committed project configuration.
 
+A `./coverart.toml` can arrive with a downloaded library, so its output paths
+(`missing_csv`, `report_html`) are ignored with a warning; its other keys still
+apply. Set output paths in the user config, with `--config PATH` or on the
+command line.
+
 Explicit flags override configured values even when equal to the built-in
 default. Use `--embed`, `--sidecar`, `--no-dry-run`, `--no-report-html`, or
 `--no-missing-csv` to clear the corresponding configured action.

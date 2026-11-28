@@ -87,8 +87,10 @@ universally safe.
   complete security policy cannot be retained, the write fails closed.
 - HTML/CSV destinations use ordinary operator-selected paths, not the
   music-library handle/ACL protocol. Keep their parent directories private.
-  Configuration files and the current working directory are trusted: a local
-  `coverart.toml` can change actions and output paths.
+  Configuration files and the current working directory are trusted for
+  actions: a local `coverart.toml` can change switches, but its output paths are
+  ignored. The missing CSV is replaced atomically and never written through a
+  destination symlink or hard link.
 - Reports and logs may identify library entries. Report-only mode avoids
   provider queries, but does not anonymize outputs. Dry-run still contacts
   providers; it is a write preview, not an offline privacy mode.

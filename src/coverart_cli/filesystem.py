@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import errno
 import os
+import secrets
 import stat as statmod
+from collections.abc import Callable
+from contextlib import suppress
 
 DIRECTORY = getattr(os, "O_DIRECTORY", 0x10000000)
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0x20000000)
@@ -137,3 +140,45 @@ def preserve_attributes(source_fd: int, target_fd: int) -> None:
 def reject_encrypted_destination(path, *, dir_fd: int) -> None:
     if WINDOWS:
         _win.reject_encrypted_destination(path, dir_fd=dir_fd)
+
+
+def write_atomic(
+    dir_fd: int,
+    name: str,
+    data: bytes,
+    *,
+    before_commit: Callable[[], None] | None = None,
+) -> None:
+    """Replace ``name`` inside ``dir_fd`` with ``data`` without writing through it.
+
+    The bytes are staged in a new private file created with ``O_EXCL`` and then
+    renamed over the destination. An existing symlink, hard link or file at
+    ``name`` is therefore replaced as a directory entry and never opened, and a
+    failure before the rename leaves the previous destination untouched.
+    ``before_commit`` may raise to abort after staging.
+    """
+    temp_name = f".coverart-{secrets.token_hex(12)}"
+    staging_fd = -1
+    try:
+        reject_encrypted_destination(name, dir_fd=dir_fd)
+        temp_fd = open(temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=dir_fd)
+        with os.fdopen(temp_fd, "wb") as handle:
+            handle.write(data)
+            if WINDOWS:
+                handle.flush()
+                os.fsync(handle.fileno())
+                staging_fd = dup(handle.fileno())
+        if before_commit is not None:
+            before_commit()
+        replace(
+            temp_name,
+            name,
+            src_dir_fd=dir_fd,
+            dst_dir_fd=dir_fd,
+            source_fd=staging_fd if WINDOWS else None,
+        )
+    finally:
+        if staging_fd >= 0:
+            close(staging_fd)
+        with suppress(FileNotFoundError):
+            unlink(temp_name, dir_fd=dir_fd)

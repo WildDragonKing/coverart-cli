@@ -76,12 +76,18 @@ destination metadata checks; concurrent namespace or ACL changes by these truste
 actors remain outside the boundary. Read-only operations do not require this guard.
 
 Choose a trusted working directory and review all configuration files:
-`coverart.toml` in the current directory can select write behavior and report
-destinations. Config files, the Python runtime, installed plugins/custom Python
+`coverart.toml` in the current directory can select write behavior. It cannot
+select output destinations: its `missing_csv` and `report_html` keys are
+ignored with a warning, because such a file can arrive inside a downloaded
+library. Config files, the Python runtime, installed plugins/custom Python
 providers and an explicitly supplied report template are trusted inputs.
-The HTML and CSV output paths are operator-selected destinations; they do not
-have the music-library writer's handle/ACL boundary. Use a private output
-directory that untrusted users cannot modify.
+The HTML and CSV output paths are operator-selected destinations. The missing
+CSV is committed like the cover sidecar: staged in a private `O_EXCL` file and
+renamed over the final name, so a symlink or hard link at the destination is
+replaced rather than written through. Directories above the final name are
+operator-selected and are not protected by the music-library writer's
+handle/ACL boundary. Use a private output directory that untrusted users cannot
+modify.
 
 Album/artist names are sent to enabled providers. Generated reports, CSV files
 and logs can contain library names, album identities, paths and artwork.
