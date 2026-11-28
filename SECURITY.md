@@ -112,7 +112,8 @@ Only the latest minor release is supported with fixes.
 
 Runtime dependencies are `mutagen` for audio metadata and Pillow for bounded
 JPEG/PNG decoding. Build, CI, fuzzing, and attestation tools use hash-locked
-requirements files. Dependency vulnerabilities are tracked via GitHub's Dependabot.
+requirements files. Dependency vulnerabilities are tracked via GitHub's Dependabot
+alerts and security updates; Renovate proposes version updates.
 CI regenerates every build, development, fuzzing and attestation lock with the
 pinned uv version and fails if the checked-in files differ.
 
@@ -157,8 +158,8 @@ Security and supply chain integrity are release blockers for this repository.
   versions, and the built wheel passes a clean installation smoke test.
 - PyPI trust is bound to `.github/workflows/release.yml` and the protected
   `pypi` environment; the workflow filename is part of the publisher identity.
-- Verified low-risk Dependabot updates use native auto-merge only after branch
-  protection passes; major and production minor updates stay manual. Release
+- Dependency update PRs from Renovate and Dependabot security updates are merged
+  manually after all checks pass; automatic merging is disabled. Release
   preparation uses the repository-scoped workflow `GITHUB_TOKEN`; no
   publishing token or private GitHub App key is stored. The repository-scoped
   `RELEASE_SETTINGS_TOKEN` has Administration(read) access only and verifies

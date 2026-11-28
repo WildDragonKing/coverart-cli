@@ -1,3 +1,7 @@
+# Renovate (renovate.json) owns version updates. Dependabot stays configured only
+# so its security-update PRs keep the "chore(deps)" prefix and labels:
+# open-pull-requests-limit: 0 turns version updates off without affecting
+# security updates or Dependabot alerts.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -15,7 +19,7 @@ updates:
     labels:
       - "dependencies"
       - "github-actions"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       github-actions-nonmajor:
         patterns: ["*"]
@@ -35,7 +39,7 @@ updates:
       default-days: 7
     labels:
       - "dependencies"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       python-nonmajor:
         patterns: ["*"]

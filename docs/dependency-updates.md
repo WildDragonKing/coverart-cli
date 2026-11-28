@@ -43,20 +43,23 @@ metadata and upstream Git tags on 11 October 2026. CI uses Go 1.27.2, uv 0.13.0
 and full commit SHAs for Actions; the pre-commit hooks track their latest stable
 release tags. These versions are checked by the normal CI gates before merging.
 
-## Activation and migration
+## Renovate and Dependabot
 
-1. Install or configure the [Renovate GitHub App](https://github.com/apps/renovate)
-   for `buettgen-app/coverart-cli` using an organization administrator account.
-2. Merge this configuration, inspect the Dependency Dashboard and verify the
-   first Renovate PR regenerates the affected locks and passes all CI checks.
-3. Once Renovate is operating, remove `.github/dependabot.yml` and
-   `.github/workflows/dependabot-auto-merge.yml` together in a follow-up PR.
-   Keep GitHub Dependabot alerts and security updates enabled. During migration,
-   close redundant version-update PRs without disabling vulnerability alerts.
+Renovate is the only version-update bot. The
+[Renovate GitHub App](https://github.com/apps/renovate) is installed for the
+organization; an organization administrator manages it. Check the Dependency
+Dashboard issue after configuration changes and verify that Renovate PRs
+regenerate the affected locks and pass all CI checks.
 
-Dependabot remains configured until activation is verified so this change does
-not silently remove working update coverage. Avoid leaving both version-update
-bots enabled after the migration.
+`.github/dependabot.yml` sets `open-pull-requests-limit: 0` for every ecosystem.
+That disables Dependabot version updates but keeps Dependabot alerts and
+Dependabot security updates, which still use the configured commit prefix and
+labels. The former Dependabot auto-merge workflow was removed with the switch.
+
+Dependabot regenerates `requirements-*.txt` without the `uv pip compile
+--universal` environment markers, so its lock PRs fail the canonical lock check.
+Before merging such a PR, regenerate the locks with the commands from the CI
+lock-consistency job (uv 0.13.0) and commit the result to the PR branch.
 
 Renovate opens PRs automatically but automatic merging is deliberately disabled.
 Before enabling it for selected low-risk updates, register the required checks
