@@ -33,7 +33,7 @@ env:
 jobs:
   release-please:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 15
     outputs:
       pending: ${{ steps.publication.outputs.pending }}
@@ -110,7 +110,7 @@ jobs:
     name: Recover pending publication through the verified workflow
     needs: release-please
     if: needs.release-please.outputs.pending == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       actions: write
@@ -136,7 +136,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       needs.release-please.outputs.pending != 'true' && inputs.publish_only != true
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       actions: write

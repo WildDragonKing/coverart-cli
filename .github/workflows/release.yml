@@ -168,7 +168,7 @@ env:
 jobs:
   validate:
     name: Validate release
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       actions: read
@@ -464,7 +464,7 @@ jobs:
   test:
     name: Release test (py${{ matrix.python-version }})
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 30
     strategy:
       fail-fast: true
@@ -499,7 +499,7 @@ jobs:
   build:
     name: Build and verify release artifacts
     needs: [validate, test]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -620,7 +620,7 @@ jobs:
   finalize:
     name: Finalize GitHub release
     needs: [validate, build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: write
@@ -1167,7 +1167,7 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: finalize
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest # runner-standard: github-hosted, PyPI Trusted Publishing and attestations are only supported there (pypa/gh-action-pypi-publish)
     timeout-minutes: 30
     permissions:
       id-token: write
@@ -1340,7 +1340,7 @@ jobs:
   verify-provenance:
     name: Verify PyPI provenance cryptographically
     needs: [validate, publish]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1460,7 +1460,7 @@ jobs:
     name: Prepare main changes after verified publication
     needs: verify-provenance
     if: github.repository == 'buettgen-app/coverart-cli' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       actions: write
