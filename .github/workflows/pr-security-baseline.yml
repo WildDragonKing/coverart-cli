@@ -22,7 +22,7 @@ concurrency:
 jobs:
   security-baseline:
     name: PR Security Baseline
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: read
